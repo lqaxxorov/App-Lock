@@ -1,0 +1,65 @@
+name: Build Flutter APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Repozitoriydagi kodni yuklab olish
+      - name: Kodni yuklab olish
+        uses: actions/checkout@v4
+
+      # 2. Android yig'ish uchun Java 17 ni o'rnatish
+      - name: Java 17 o'rnatish
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # 3. Flutter barqaror versiyasini o'rnatish
+      - name: Flutter o'rnatish
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+
+      # 4. Kichik harfli nom bilan Android fayllarini yaratib, android papkasini ko'chirish
+      - name: Android loyiha fayllarini yaratish
+        run: |
+          flutter create --platforms=android --org com.example.applock app_lock
+          cp -r app_lock/android .
+          rm -rf app_lock
+
+      # 5. local_auth uchun MainActivity ni FlutterFragmentActivity ga moslashtirish
+      - name: MainActivity ni biometrika uchun sozlash
+        run: |
+          MAIN_KT=$(find android/app/src/main -name "MainActivity.kt" | head -n 1)
+          if [ -n "$MAIN_KT" ]; then
+            cat << 'EOF' > "$MAIN_KT"
+          package com.example.applock
+
+          import io.flutter.embedding.android.FlutterFragmentActivity
+
+          class MainActivity: FlutterFragmentActivity()
+          EOF
+          fi
+
+      # 6. Kutubxonalarni yuklash
+      - name: Kutubxonalarni yuklash
+        run: flutter pub get
+
+      # 7. Release APK faylni yig'ish
+      - name: APK yig'ish (Release)
+        run: flutter build apk --release
+
+      # 8. Tayyor APK faylni artifact sifatida saqlash
+      - name: Tayyor APK faylni saqlash
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-lock-uz-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
