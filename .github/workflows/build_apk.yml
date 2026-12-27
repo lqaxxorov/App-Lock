@@ -1,0 +1,53 @@
+name: Build Flutter APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodni yuklab olish
+        uses: actions/checkout@v4
+
+      - name: Java 17 o'rnatish
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Flutter o'rnatish
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Fayllarni tekshirish
+        run: |
+          test -f pubspec.yaml || { echo "pubspec.yaml topilmadi"; exit 1; }
+          test -f lib/main.dart || { echo "lib/main.dart topilmadi"; exit 1; }
+
+      - name: Android fayllarini yaratish
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org com.example --project-name applock /tmp/applock
+            cp -r /tmp/applock/android .
+          fi
+
+      - name: MainActivity ni biometrika uchun sozlash
+        run: |
+          find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/\bFlutterActivity\b/FlutterFragmentActivity/g' {} +
+
+      - name: Kutubxonalarni yuklash
+        run: flutter pub get
+
+      - name: APK yig'ish
+        run: flutter build apk --release
+
+      - name: APK ni saqlash
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-lock-uz-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
